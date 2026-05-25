@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios Express</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:system-ui;background:#f5f5f5;padding:20px}
+        button{width:100%;padding:16px;margin:8px 0;border:none;border-radius:14px;font-size:16px;background:white;box-shadow:0 4px 0 #ccc;cursor:pointer}
+        button:active{transform:translateY(2px)}
+        .primary{background:#4da6ff;color:white;box-shadow:0 4px 0 #2a6fc9}
+        .secondary{background:#e0e0e0}
+        .card{background:white;padding:16px;border-radius:16px;margin:10px 0}
+        .timer{font-size:24px;color:#ff3b30;text-align:center}
+        .flex{display:flex;gap:10px}
+        input,textarea{width:100%;padding:14px;margin:8px 0;border-radius:14px;border:1px solid #ccc;font-size:16px}
+        .lang-btn{display:flex;align-items:center;gap:12px}
+        .flag{font-size:28px}
+        h2{text-align:center;margin-bottom:20px}
+    </style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+    // ========== СОСТОЯНИЕ ==========
+    let state = {
+        language: null,
+        role: null,
+        province: [],
+        city: [],
+        categories: [],
+        subcategories: [],
+        tasks: [],
+        activeTasks: [],
+        responses: [],
+        chats: {},
+        specialistProfile: { completed: false },
+        clientProfile: { completed: false }
+    };
+
+    // ========== ПЕРЕВОДЫ ==========
+    const translations = {
+        ru: { client: 'Я клиент (ищу специалиста)', specialist: 'Я специалист (ищу клиента)', next: 'Далее', back: 'Назад', cabinet: 'Кабинет', newTask: 'Новая задача', waiting: 'Ожидание откликов', selectProvince: 'Выберите провинцию', selectCity: 'Выберите город', categories: 'Категории', subcategories: 'Подкатегории', confirm: 'Подтвердить', add: 'Добавить', price: 'Ваша цена (€)', comment: 'Комментарий', send: 'Отправить', responses: 'Мои отклики', activeTasks: 'Активные задачи', history: 'История', profile: 'Профиль', work: 'В работе' },
+        es: { client: 'Soy cliente', specialist: 'Soy especialista', next: 'Siguiente', back: 'Atrás', cabinet: 'Cabinet', newTask: 'Nueva tarea', waiting: 'Esperando respuestas', selectProvince: 'Seleccione provincia', selectCity: 'Seleccione ciudad', categories: 'Categorías', subcategories: 'Subcategorías', confirm: 'Confirmar', add: 'Añadir', price: 'Tu precio (€)', comment: 'Comentario', send: 'Enviar', responses: 'Mis respuestas', activeTasks: 'Tareas activas', history: 'Historial', profile: 'Perfil', work: 'En trabajo' },
+        en: { client: 'I am a client', specialist: 'I am a specialist', next: 'Next', back: 'Back', cabinet: 'Cabinet', newTask: 'New task', waiting: 'Waiting for responses', selectProvince: 'Select province', selectCity: 'Select city', categories: 'Categories', subcategories: 'Subcategories', confirm: 'Confirm', add: 'Add', price: 'Your price (€)', comment: 'Comment', send: 'Send', responses: 'My responses', activeTasks: 'Active tasks', history: 'History', profile: 'Profile', work: 'In work' }
+    };
+
+    function t(key) {
+        const lang = state.language || 'ru';
+        return translations[lang]?.[key] || translations.ru[key] || key;
+    }
+
+    // ========== СОХРАНЕНИЕ ==========
+    function save() {
+        localStorage.setItem('servicios_state', JSON.stringify(state));
+    }
+
+    function load() {
+        const data = localStorage.getItem('servicios_state');
+        if (data) state = JSON.parse(data);
+        save();
+    }
+
+    // ========== ДАННЫЕ ==========
+    const provinces = ['Málaga', 'Cádiz', 'Sevilla', 'Granada', 'Córdoba', 'Almería', 'Huelva', 'Jaén'];
+    const citiesByProvince = {
+        'Málaga': ['Málaga', 'Marbella', 'Fuengirola', 'Mijas', 'Estepona', 'Torremolinos', 'Benalmádena', 'Vélez-Málaga', 'Rincón de la Victoria', 'Antequera', 'Nerja', 'Coín', 'Alhaurín de la Torre', 'Alhaurín el Grande', 'Cártama', 'Ronda', 'Manilva', 'Torrox', 'Campillos', 'Archidona', 'Pizarra', 'Casabermeja'],
+        'Cádiz': ['Cádiz', 'Jerez de la Frontera', 'Algeciras', 'San Fernando', 'El Puerto de Santa María', 'Chiclana de la Frontera', 'La Línea de la Concepción', 'Sanlúcar de Barrameda', 'Arcos de la Frontera', 'Rota', 'Conil de la Frontera', 'Barbate', 'Ubrique', 'Tarifa', 'Puerto Real', 'Los Barrios', 'Chipiona', 'Medina Sidonia', 'Vejer de la Frontera'],
+        'Sevilla': ['Sevilla', 'Dos Hermanas', 'Alcalá de Guadaíra', 'Utrera', 'Écija', 'Mairena del Aljarafe', 'Los Palacios y Villafranca', 'La Rinconada', 'Coria del Río', 'Tomares', 'Camas', 'San Juan de Aznalfarache', 'Lebrija', 'Marchena', 'Arahal', 'Osuna', 'Morón de la Frontera', 'Bormujos', 'Castilleja de la Cuesta'],
+        'Granada': ['Granada', 'Motril', 'Almuñécar', 'Armilla', 'Maracena', 'Atarfe', 'Loja', 'Baza', 'Guadix', 'Santa Fe', 'Las Gabias', 'Ogíjares', 'Albolote', 'Salobreña', 'Huétor Vega', 'Peligros', 'La Zubia', 'Churriana de la Vega'],
+        'Córdoba': ['Córdoba', 'Lucena', 'Puente Genil', 'Montilla', 'Priego de Córdoba', 'Cabra', 'Baena', 'Pozoblanco', 'Peñarroya-Pueblonuevo', 'Palma del Río', 'Bujalance', 'Villanueva de Córdoba', 'La Carlota', 'Montoro', 'Fuente Palmera', 'Rute'],
+        'Almería': ['Almería', 'Adra', 'El Ejido', 'Roquetas de Mar', 'Níjar', 'Vícar', 'Huércal de Almería', 'Berja', 'Cuevas del Almanzora', 'Vera', 'Mojácar', 'Carboneras', 'Pulpí', 'Garrucha', 'Albox', 'Huércal-Overa', 'Olula del Río', 'Fines', 'Sorbas', 'Tabernas'],
+        'Huelva': ['Huelva', 'Lepe', 'Almonte', 'Moguer', 'Isla Cristina', 'Ayamonte', 'Cartaya', 'Punta Umbría', 'Bollullos Par del Condado', 'Valverde del Camino', 'La Palma del Condado', 'Gibraleón', 'Aljaraque', 'Rociana del Condado'],
+        'Jaén': ['Jaén', 'Linares', 'Andújar', 'Úbeda', 'Baeza', 'Martos', 'Alcalá la Real', 'La Carolina', 'Torredonjimeno', 'Torredelcampo', 'Villacarrillo', 'Arjona', 'Jódar', 'Mancha Real']
+    };
+    const categoriesList = ['Ремонт и строительство', 'Бытовые услуги', 'Техника и электроника', 'Авто и транспорт', 'Красота и здоровье', 'Образование и обучение', 'Дом и переезды', 'Животные', 'IT и цифровые услуги', 'Личные услуги'];
+
+    // ========== МАРШРУТИЗАЦИЯ ==========
+    let currentScreen = 'language';
+    let history = [];
+
+    function navigate(screen) {
+        if (currentScreen) history.push(currentScreen);
+        currentScreen = screen;
+        render();
+        if (window.Telegram?.WebApp?.BackButton) {
+            if (history.length > 0) window.Telegram.WebApp.BackButton.show();
+            else window.Telegram.WebApp.BackButton.hide();
+        }
+    }
+
+    function goBack() {
+        if (history.length === 0) return;
+        currentScreen = history.pop();
+        render();
+    }
+
+    // ========== ЭКРАНЫ ==========
+    function render() {
+        const app = document.getElementById('app');
+        let html = '';
+
+        if (currentScreen === 'language') {
+            const langs = [
+                { code: 'ru', label: 'Русский', flag: '🇷🇺' },
+                { code: 'uk', label: 'Українська', flag: '🇺🇦' },
+                { code: 'es', label: 'Español', flag: '🇪🇸' },
+                { code: 'en', label: 'English', flag: '🇬🇧' },
+                { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
+                { code: 'fr', label: 'Français', flag: '🇫🇷' },
+                { code: 'pt', label: 'Português', flag: '🇵🇹' }
+            ];
+            html = '<h2>🌍 Выберите язык</h2>';
+            langs.forEach(lang => {
+                html += `<button class="lang-btn" onclick="state.language='${lang.code}';save();navigate('role')"><span class="flag">${lang.flag}</span> ${lang.label}</button>`;
+            });
+        }
+        else if (currentScreen === 'role') {
+            html = `<h2>${t('client')} / ${t('specialist')}</h2>
+                <button class="primary" onclick="state.role='client';save();navigate('province')">${t('client')}</button>
+                <button class="primary" onclick="state.role='specialist';save();navigate('province')">${t('specialist')}</button>
+                <button class="secondary" onclick="navigate('language')">${t('back')}</button>`;
+        }
+        else if (currentScreen === 'province') {
+            html = `<h2>${t('selectProvince')}</h2>`;
+            provinces.forEach(p => {
+                html += `<button style="background:${state.province.includes(p) ? '#d0e7ff' : 'white'}" onclick="if(state.province.includes(p))state.province=state.province.filter(x=>x!=p);else state.province.push(p);save();render()">${p}</button>`;
+            });
+            html += `<div class="flex"><button class="secondary" onclick="navigate('role')">${t('back')}</button><button class="primary" onclick="if(state.province.length)navigate('city')">${t('next')}</button></div>`;
+        }
+        else if (currentScreen === 'city') {
+            let cities = [];
+            state.province.forEach(p => {
+                if (citiesByProvince[p]) cities = [...cities, ...citiesByProvince[p]];
+            });
+            cities = [...new Set(cities)];
+            html = `<h2>${t('selectCity')}</h2>`;
+            cities.forEach(c => {
+                html += `<button style="background:${state.city.includes(c) ? '#d0e7ff' : 'white'}" onclick="if(state.city.includes(c))state.city=state.city.filter(x=>x!=c);else state.city.push(c);save();render()">${c}</button>`;
+            });
+            html += `<div class="flex"><button class="secondary" onclick="navigate('province')">${t('back')}</button><button class="primary" onclick="if(state.city.length){if(state.role==='client')navigate('task');else navigate('categories')}">${t('next')}</button></div>`;
+        }
+        else if (currentScreen === 'categories') {
+            html = `<h2>${t('categories')}</h2>`;
+            categoriesList.forEach(c => {
+                html += `<button style="background:${state.categories.includes(c) ? '#d0e7ff' : 'white'}" onclick="if(state.categories.includes(c))state.categories=state.categories.filter(x=>x!=c);else state.categories.push(c);save();render()">${c}</button>`;
+            });
+            html += `<button class="secondary" onclick="alert('Предложение отправлено на модерацию')">${t('add')}</button>`;
+            html += `<div class="flex"><button class="secondary" onclick="navigate('city')">${t('back')}</button><button class="primary" onclick="if(state.categories.length)navigate('subcategories')">${t('next')}</button></div>`;
+        }
+        else if (currentScreen === 'subcategories') {
+            const subs = ['Сборка мебели', 'Ремонт', 'Уборка', 'Ремонт техники', 'Установка', 'Диагностика'];
+            html = `<h2>${t('subcategories')}</h2>`;
+            subs.forEach(s => {
+                html += `<button style="background:${state.subcategories.includes(s) ? '#d0e7ff' : 'white'}" onclick="if(state.subcategories.includes(s))state.subcategories=state.subcategories.filter(x=>x!=s);else state.subcategories.push(s);save();render()">${s}</button>`;
+            });
+            html += `<button class="secondary" onclick="alert('Предложение отправлено')">${t('add')}</button>`;
+            html += `<div class="flex"><button class="secondary" onclick="navigate('categories')">${t('back')}</button><button class="primary" onclick="if(state.subcategories.length)navigate('confirm')">${t('next')}</button></div>`;
+        }
+        else if (currentScreen === 'confirm') {
+            html = `<h2>${t('confirm')}</h2>
+                <div class="card">📍 ${state.province.join(', ')}<br>🏙️ ${state.city.join(', ')}<br>📂 ${state.categories.join(', ')}<br>🔧 ${state.subcategories.join(', ')}</div>
+                <button class="primary" onclick="state.specialistProfile={completed:true,provinces:[...state.province],cities:[...state.city],categories:[...state.categories],subcategories:[...state.subcategories]};save();navigate('cabinet')">${t('confirm')}</button>
+                <button class="secondary" onclick="navigate('subcategories')">${t('back')}</button>`;
+        }
+        else if (currentScreen === 'task') {
+            html = `<h2>${t('newTask')} (до 10)</h2>
+                <div id="tasksList"></div>
+                <button class="secondary" onclick="document.getElementById('newTaskInput').style.display='block'">+ ${t('add')}</button>
+                <input id="newTaskInput" style="display:none" placeholder="Описание задачи">
+                <div class="flex"><button class="secondary" onclick="navigate('city')">${t('back')}</button><button class="primary" onclick="let inp=document.getElementById('newTaskInput');if(inp.value){state.tasks.push({text:inp.value,urgency:'later'});inp.value='';inp.style.display='none';save();render()}">${t('next')}</button></div>`;
+            setTimeout(() => {
+                const list = document.getElementById('tasksList');
+                if (list) {
+                    list.innerHTML = '';
+                    state.tasks.forEach((t, i) => {
+                        list.innerHTML += `<div class="card">${t.text} <button style="display:inline;width:auto;padding:4px 12px;margin:0" onclick="state.tasks.splice(${i},1);save();render()">❌</button></div>`;
+                    });
+                }
+            }, 10);
+        }
+        else if (currentScreen === 'waiting') {
+            const tasks = state.activeTasks.filter(t => !t.chatOpened);
+            html = `<h2>⏳ ${t('waiting')} (${tasks.length})</h2>`;
+            tasks.forEach(task => {
+                const remaining = Math.max(0, Math.floor((task.expiresAt - Date.now()) / 1000));
+                const min = Math.floor(remaining / 60);
+                const sec = remaining % 60;
+                html += `<div class="card"><b>${task.title}</b><div class="timer">${min}:${sec < 10 ? '0' + sec : sec}</div><button class="primary" onclick="alert('Отклик отправлен специалисту')">Откликнуться</button></div>`;
+            });
+            html += `<button class="secondary" onclick="navigate('cabinet')">${t('cabinet')}</button>`;
+        }
+        else if (currentScreen === 'cabinet') {
+            if (state.role === 'client') {
+                html = `<h2>👤 ${t('cabinet')} клиента</h2>
+                    <button class="primary" onclick="navigate('task')">➕ ${t('newTask')}</button>
+                    <button onclick="navigate('waiting')">⏳ ${t('activeTasks')} (${state.activeTasks.filter(t=>!t.chatOpened).length})</button>
+                    <button class="secondary" onclick="navigate('language')">${t('back')}</button>`;
+            } else {
+                html = `<h2>🔧 ${t('cabinet')} специалиста</h2>
+                    <button class="primary" onclick="navigate('waiting')">📋 ${t('activeTasks')}</button>
+                    <button onclick="alert('Откликов: '+state.responses.length)">📝 ${t('responses')}</button>
+                    <button class="secondary" onclick="navigate('language')">${t('back')}</button>`;
+            }
+        }
+
+        app.innerHTML = html;
+    }
+
+    // ========== ЗАПУСК ==========
+    load();
+    render();
+
+    // Telegram WebApp
+    if (window.Telegram?.WebApp) {
+        window.Telegram.WebApp.expand();
+        window.Telegram.WebApp.BackButton.onClick(goBack);
+    }
+</script>
+</body>
+</html>
